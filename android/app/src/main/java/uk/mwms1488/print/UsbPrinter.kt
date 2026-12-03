@@ -246,7 +246,7 @@ object UsbPrinter {
     }
 }
 
-/** Фото й текст з «Поділитися» → PDF A4 (по USB принтер приймає лише PDF; через ПК це робить Windows). */
+/** Фото, текст і Word з «Поділитися» → PDF A4 (по USB принтер приймає лише PDF; фото й текст через ПК перетворює Windows). */
 object UsbDocs {
     private const val A4_W = 595 // пункти, 1/72"
     private const val A4_H = 842
@@ -257,7 +257,11 @@ object UsbDocs {
 
     fun toPdf(ctx: Context, item: PrintItem): Doc = when (item) {
         is PrintItem.Text -> text(item.text)
-        is PrintItem.File -> {
+        is PrintItem.File -> if (Docx.isDocx(item)) {
+            Docx.toPdf(ctx, item)
+        } else if (Docx.isOldDoc(item)) {
+            throw PrintException("Старий формат Word (.doc) застосунок не читає. Відкрийте файл у Word чи Google Документах і надрукуйте через меню «Друк» або збережіть як .docx.")
+        } else {
             val input = BufferedInputStream(
                 ctx.contentResolver.openInputStream(item.uri) ?: throw PrintException("Не вдалося відкрити файл"), 64 * 1024,
             )
@@ -348,7 +352,7 @@ object UsbDocs {
         return finish(pdf, pages)
     }
 
-    private fun finish(pdf: PdfDocument, pages: Int): Doc {
+    fun finish(pdf: PdfDocument, pages: Int): Doc {
         val out = ByteArrayOutputStream()
         pdf.writeTo(out)
         pdf.close()

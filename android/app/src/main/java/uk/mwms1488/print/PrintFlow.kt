@@ -162,9 +162,16 @@ object PrintFlow {
                         val fitPdf = fit.isChecked
                         send(activity, items, picker.value, onFinished, "З'єднуюсь з ПК…") { item ->
                             when (item) {
-                                is PrintItem.File -> activity.contentResolver.openInputStream(item.uri)?.use {
-                                    client.print(it, item.size, item.mime, item.name, picker.value, fit = fitPdf)
-                                } ?: throw PrintException("Не вдалося відкрити файл")
+                                is PrintItem.File -> if (Docx.isDocx(item) || Docx.isOldDoc(item)) {
+                                    // Word служба на ПК не розуміє — складаємо PDF на телефоні
+                                    UsbDocs.toPdf(activity, item).stream.use {
+                                        client.print(it, -1, "application/pdf", item.name, picker.value)
+                                    }
+                                } else {
+                                    activity.contentResolver.openInputStream(item.uri)?.use {
+                                        client.print(it, item.size, item.mime, item.name, picker.value, fit = fitPdf)
+                                    } ?: throw PrintException("Не вдалося відкрити файл")
+                                }
                                 is PrintItem.Text -> {
                                     val bytes = item.text.toByteArray(Charsets.UTF_8)
                                     client.print(ByteArrayInputStream(bytes), bytes.size.toLong(), item.mime, item.name, picker.value)

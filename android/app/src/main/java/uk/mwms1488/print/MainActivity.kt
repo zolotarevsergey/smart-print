@@ -78,7 +78,7 @@ class MainActivity : Activity() {
             val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*")
-                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "image/*", "text/plain"))
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "image/*", "text/plain", Docx.MIME, Docx.MIME_OLD))
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             startActivityForResult(i, REQ_PICK)
         }
