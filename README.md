@@ -47,7 +47,11 @@ SportikPrint на DESKTOP-DUMAC87  ──  драйвер Canon у Windows  ─�
 
 ## 2. Телефон
 
-1. Встановити `dist/smart-print.apk` і дозволити встановлення з цього джерела.
+1. Встановити APK: <https://92-5-101-235.sslip.io/smartprint/smart-print.apk> (або `dist/smart-print.apk`)
+   і дозволити встановлення з цього джерела. З версії 1.2.0 застосунок далі оновлюється сам: при
+   відкритті й раз на кілька годин у фоні перевіряє `version.json` на сервері. На Android 12+ —
+   без запитань, щойно один раз дозволити йому встановлювати застосунки; перевірити вручну —
+   натиснути на рядок «Версія …» унизу.
 2. Відкрити «Smart print». За замовчуванням адреса `192.168.0.88:8631`. Має з'явитися
    «✓ Готовий» і назва принтера у Windows.
 3. Друкувати:
@@ -111,6 +115,13 @@ cd windows && dotnet run -p:RuntimeIdentifier=osx-arm64 -p:SelfContained=false
 
 # Android (JDK 21, Android SDK 37)
 cd android && ./gradlew assembleRelease     # app/build/outputs/apk/release/app-release.apk
+```
+
+Випуск для телефонів (сервер Oracle, звідти ж береться автооновлення): підняти `versionCode` і
+`versionName` в `android/app/build.gradle.kts`, потім
+
+```bash
+(cd android && ./gradlew assembleRelease) && tools/release-oracle.sh "Що нового"
 ```
 
 Реліз підписується debug-ключем, якщо в `~/.gradle/gradle.properties` не задано `print.storeFile`

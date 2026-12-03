@@ -38,7 +38,23 @@ class MainActivity : Activity() {
         token = findViewById(R.id.token)
         server.setText(Prefs.server(this))
         token.setText(Prefs.token(this))
-        findViewById<TextView>(R.id.version).text = "Версія ${BuildConfig.VERSION_NAME}"
+        findViewById<TextView>(R.id.version).apply {
+            text = "Версія ${BuildConfig.VERSION_NAME} · оновлюється сам · натисніть, щоб перевірити зараз"
+            setOnClickListener {
+                Toast.makeText(context, "Перевіряю оновлення…", Toast.LENGTH_SHORT).show()
+                Updater.start(context, visible = true, force = true) { outcome ->
+                    val text = when (outcome) {
+                        Updater.Outcome.UpToDate -> "У вас найновіша версія"
+                        Updater.Outcome.Unreachable -> "Сервер оновлень недоступний"
+                        Updater.Outcome.Failed -> "Не вдалося оновити"
+                        Updater.Outcome.Disabled -> "Debug-збірка не оновлюється"
+                        else -> null
+                    }
+                    if (text != null && !isDestroyed) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        UpdateJob.schedule(this)
 
         findViewById<Button>(R.id.check).setOnClickListener {
             if (LocalNetwork.needsRequest(this)) {
@@ -85,12 +101,15 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        Updater.asker = null
         runCatching { unregisterReceiver(usbEvents) }
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        Updater.asker = { startActivity(it) }
+        Updater.start(this, visible = true, force = false)
         val f = android.content.IntentFilter(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED)
             .apply { addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbEvents, f, RECEIVER_EXPORTED)

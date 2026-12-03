@@ -73,7 +73,13 @@ object PrintFlow {
             .show()
     }
 
-    fun confirmAndPrint(activity: Activity, items: List<PrintItem>, onFinished: () -> Unit) {
+    fun confirmAndPrint(activity: Activity, items: List<PrintItem>, done: () -> Unit) {
+        // поки відкритий діалог або йде друк, оновлення застосунок не закриває
+        Updater.hold = true
+        val onFinished = {
+            Updater.hold = false
+            done()
+        }
         // принтер, під'єднаний кабелем до телефона, — тоді вибір «USB чи через ПК»
         val usb = UsbPrinter.find(activity).filter { it.supported }
         if (usb.isEmpty() && LocalNetwork.needsRequest(activity)) {

@@ -28,6 +28,11 @@ class SportikPrintService : PrintService() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newCachedThreadPool()
 
+    override fun onCreate() {
+        super.onCreate()
+        UpdateJob.schedule(this) // хто друкує лише з меню «Друк» і застосунок не відкриває — теж оновлюється
+    }
+
     override fun onCreatePrinterDiscoverySession(): PrinterDiscoverySession = Session()
 
     private inner class Session : PrinterDiscoverySession() {
