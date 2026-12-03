@@ -100,6 +100,28 @@ object UsbPrinter {
         }
     }
 
+    /** Чи вміє телефон бути USB-хостом (OTG); без цього він не побачить жодного принтера. */
+    fun hostSupported(ctx: Context): Boolean =
+        ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST) && manager(ctx) != null
+
+    /** Під'єднані USB-пристрої, які не є принтерами, — для підказки «чому принтера не видно». */
+    fun others(ctx: Context): List<String> {
+        val devices = try {
+            manager(ctx)?.deviceList?.values.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return devices
+            .filter { d -> (0 until d.interfaceCount).none { d.getInterface(it).interfaceClass == CLASS_PRINTER } }
+            .map { d ->
+                val name = listOfNotNull(d.manufacturerName, d.productName).joinToString(" ").ifBlank { "без назви" }
+                val ifaces = (0 until d.interfaceCount).joinToString(", ") { i ->
+                    d.getInterface(i).let { "${it.interfaceClass}/${it.interfaceSubclass}/${it.interfaceProtocol}" }
+                }
+                "$name [%04x:%04x; %s]".format(d.vendorId, d.productId, ifaces.ifEmpty { "клас ${d.deviceClass}" })
+            }
+    }
+
     fun hasPermission(ctx: Context, device: UsbDevice): Boolean = manager(ctx)?.hasPermission(device) == true
 
     /**

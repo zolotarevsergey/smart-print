@@ -72,8 +72,29 @@ class MainActivity : Activity() {
         }
     }
 
+    // кабель під'єднали або висмикнули, поки екран відкритий
+    private val usbEvents = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            status.postDelayed({ if (!isDestroyed) check() }, 700)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    override fun onPause() {
+        runCatching { unregisterReceiver(usbEvents) }
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        val f = android.content.IntentFilter(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            .apply { addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbEvents, f, RECEIVER_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(usbEvents, f)
         if (LocalNetwork.needsRequest(this) && !askedThisSession) {
             askedThisSession = true
             requestPermissions(arrayOf(LocalNetwork.PERMISSION), REQ_LOCAL_NETWORK)
@@ -89,10 +110,21 @@ class MainActivity : Activity() {
         if (requestCode == REQ_LOCAL_NETWORK) check()
     }
 
-    /** Рядок про принтер на USB-кабелі; порожньо, якщо нічого не під'єднано. */
+    /** Що телефон бачить на USB-кабелі: принтер, щось інше або нічого — з підказкою, що робити. */
     private fun usbLine(): String {
         val found = UsbPrinter.find(this)
-        if (found.isEmpty()) return ""
+        if (found.isEmpty()) {
+            if (!UsbPrinter.hostSupported(this)) return "\n\nUSB: цей телефон не вміє під'єднувати пристрої кабелем (немає OTG)."
+            val others = UsbPrinter.others(this)
+            return if (others.isEmpty()) {
+                "\n\nUSB: принтера на кабелі телефон не бачить.\n" +
+                    "• Кабель має йти в ЗАДНІЙ квадратний порт принтера (USB-B). Передній плаский порт — лише для флешок, через нього не друкує.\n" +
+                    "• До телефона — кабелем USB-C–USB-B або звичайним принтерним кабелем через перехідник OTG.\n" +
+                    "• Принтер має бути ввімкнений. Цей рядок оновиться сам, щойно телефон побачить принтер."
+            } else {
+                "\n\n⚠ USB: телефон бачить пристрій, але це не принтер:\n" + others.joinToString("\n") { "• $it" }
+            }
+        }
         return found.joinToString("\n", prefix = "\n\n") { t ->
             when {
                 !t.supported -> "⚠ USB: ${t.name} приймає лише IPP — по кабелю не друкує, під'єднайте його до мережі"
