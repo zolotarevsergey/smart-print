@@ -30,9 +30,9 @@ import java.io.InputStream
 /**
  * Друк напряму по USB-кабелю (OTG) на принтер, під'єднаний до телефона — без ПК і мережі.
  *
- * Працює з принтерами, які самі розуміють PDF (HP LaserJet Pro 4003/4103 та подібні): PDF іде
- * «як є» у звичайний USB-інтерфейс принтера (клас 7), загорнутий у команди PJL (копії, папір,
- * двобічний друк). Canon MF3010 так не вміє — йому потрібен драйвер, тому він друкує через ПК.
+ * Принтерам, які самі розуміють PDF (HP LaserJet Pro 4003/4103 та подібні), PDF іде «як є» у
+ * звичайний USB-інтерфейс принтера (клас 7), загорнутий у команди PJL (копії, папір, двобічний
+ * друк). Canon MF3010 PDF не розуміє — для нього сторінки малює сам застосунок ([CanonPrint]).
  */
 object UsbPrinter {
     private const val ACTION_PERMISSION = "uk.mwms1488.print.USB_PERMISSION"
@@ -47,6 +47,9 @@ object UsbPrinter {
     class Target(val device: UsbDevice, val iface: UsbInterface?, val out: UsbEndpoint?) {
         val id: String = "usb:%04x:%04x".format(device.vendorId, device.productId)
         val supported: Boolean get() = iface != null && out != null
+
+        /** Canon MF3010: PDF не розуміє, сторінки для нього застосунок малює сам ([CanonPrint]). */
+        val canon: Boolean get() = device.vendorId == 0x04a9 && device.productName.orEmpty().contains("MF3010", ignoreCase = true)
         val name: String
             get() {
                 val product = device.productName?.trim().orEmpty()
@@ -161,6 +164,7 @@ object UsbPrinter {
      */
     fun problem(ctx: Context, t: Target): String? {
         if (!t.supported) return "«${t.name}» приймає по USB лише IPP — такий друк застосунок не вміє. Під'єднайте принтер до мережі (Ethernet/Wi-Fi), тоді Android побачить його сам."
+        if (t.canon) return null
         val cmd = commandSet(ctx, t) ?: return null
         if (cmd.isEmpty() || listOf("PDF", "PJL", "PCL", "POSTSCRIPT", "PS").any { it in cmd.split(',', ' ').map(String::trim) || (it.length > 2 && it in cmd) }) return null
         return "«${t.name}» не вміє друкувати напряму з телефона: він не розуміє PDF, сторінку для нього готує драйвер на комп'ютері (мова принтера: ${cmd.take(40)}). Друкуйте на нього через ПК — принтер «Canon MF3010 · Smart print»."
@@ -211,6 +215,26 @@ object UsbPrinter {
 
     /** Надсилає PDF у принтер. Блокує потік, доки принтер не забере весь документ. */
     fun send(ctx: Context, target: Target, pdf: InputStream, opts: Options) {
+        if (target.canon) {
+            CanonPrint.print(ctx, target, pdf, opts)
+            return
+        }
+        transmit(ctx, target) { write ->
+            val buf = ByteArray(CHUNK)
+            val head = pjlHeader(opts)
+            write(head, head.size)
+            while (true) {
+                val n = pdf.read(buf)
+                if (n < 0) break
+                if (n > 0) write(buf, n)
+            }
+            val tail = "$UEL@PJL EOJ\r\n$UEL".toByteArray(Charsets.US_ASCII)
+            write(tail, tail.size)
+        }
+    }
+
+    /** Відкриває принтер і дає [body] функцію «записати байти»; сирий потік іде в принтер як є. */
+    fun transmit(ctx: Context, target: Target, body: (write: (ByteArray, Int) -> Unit) -> Unit) {
         problem(ctx, target)?.let { throw PrintException(it) }
         val iface = target.iface ?: throw PrintException("USB-принтер не підтримується")
         val out = target.out ?: throw PrintException("USB-принтер не підтримується")
@@ -222,7 +246,6 @@ object UsbPrinter {
             if (!conn.claimInterface(iface, true)) throw PrintException("USB-принтер зайнятий іншим застосунком")
             if (iface.alternateSetting != 0) conn.setInterface(iface)
 
-            val buf = ByteArray(CHUNK)
             fun write(data: ByteArray, length: Int) {
                 var off = 0
                 var stalledMs = 0
@@ -243,15 +266,7 @@ object UsbPrinter {
                 }
             }
 
-            val head = pjlHeader(opts)
-            write(head, head.size)
-            while (true) {
-                val n = pdf.read(buf)
-                if (n < 0) break
-                if (n > 0) write(buf, n)
-            }
-            val tail = "$UEL@PJL EOJ\r\n$UEL".toByteArray(Charsets.US_ASCII)
-            write(tail, tail.size)
+            body(::write)
         } finally {
             runCatching { conn.releaseInterface(iface) }
             conn.close()

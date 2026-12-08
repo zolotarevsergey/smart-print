@@ -15,8 +15,8 @@ android {
         applicationId = "uk.mwms1488.print"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.3.1"
+        versionCode = 10
+        versionName = "1.4.0"
         buildConfigField("String", "DEFAULT_SERVER", "\"${prop("print.defaultServer", "192.168.0.88:8631")}\"")
     }
 
@@ -50,4 +50,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // лише для тестів на комп'ютері; у застосунок не потрапляє
+    testImplementation("junit:junit:4.13.2")
 }

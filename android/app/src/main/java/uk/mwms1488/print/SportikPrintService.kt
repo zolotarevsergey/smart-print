@@ -110,17 +110,27 @@ class SportikPrintService : PrintService() {
         private fun usbInfo(t: UsbPrinter.Target): PrinterInfo {
             val id = generatePrinterId(t.id)
             val granted = UsbPrinter.hasPermission(this@SportikPrintService, t.device)
-            val caps = PrinterCapabilitiesInfo.Builder(id)
-                .addMediaSize(PrintAttributes.MediaSize.ISO_A4, true)
-                .addMediaSize(PrintAttributes.MediaSize.ISO_A5, false)
-                .addResolution(PrintAttributes.Resolution("600", "600×600 dpi", 600, 600), true)
-                .setColorModes(PrintAttributes.COLOR_MODE_MONOCHROME, PrintAttributes.COLOR_MODE_MONOCHROME)
-                .setDuplexModes(
-                    PrintAttributes.DUPLEX_MODE_NONE or PrintAttributes.DUPLEX_MODE_LONG_EDGE or PrintAttributes.DUPLEX_MODE_SHORT_EDGE,
-                    PrintAttributes.DUPLEX_MODE_NONE,
-                )
-                .setMinMargins(PrintAttributes.Margins(170, 170, 170, 170))
-                .build()
+            val caps = if (t.canon) {
+                // MF3010: лише A4 і одна сторона; поля ≈ 5 мм
+                PrinterCapabilitiesInfo.Builder(id)
+                    .addMediaSize(PrintAttributes.MediaSize.ISO_A4, true)
+                    .addResolution(PrintAttributes.Resolution("600", "600 dpi", 600, 600), true)
+                    .setColorModes(PrintAttributes.COLOR_MODE_MONOCHROME, PrintAttributes.COLOR_MODE_MONOCHROME)
+                    .setMinMargins(PrintAttributes.Margins(200, 200, 200, 200))
+                    .build()
+            } else {
+                PrinterCapabilitiesInfo.Builder(id)
+                    .addMediaSize(PrintAttributes.MediaSize.ISO_A4, true)
+                    .addMediaSize(PrintAttributes.MediaSize.ISO_A5, false)
+                    .addResolution(PrintAttributes.Resolution("600", "600×600 dpi", 600, 600), true)
+                    .setColorModes(PrintAttributes.COLOR_MODE_MONOCHROME, PrintAttributes.COLOR_MODE_MONOCHROME)
+                    .setDuplexModes(
+                        PrintAttributes.DUPLEX_MODE_NONE or PrintAttributes.DUPLEX_MODE_LONG_EDGE or PrintAttributes.DUPLEX_MODE_SHORT_EDGE,
+                        PrintAttributes.DUPLEX_MODE_NONE,
+                    )
+                    .setMinMargins(PrintAttributes.Margins(170, 170, 170, 170))
+                    .build()
+            }
             val problem = UsbPrinter.problem(this@SportikPrintService, t)
             val description = when {
                 !t.supported -> "USB: принтер приймає лише IPP — не підтримується"
