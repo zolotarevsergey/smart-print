@@ -15,8 +15,8 @@ android {
         applicationId = "uk.mwms1488.print"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.3.0"
+        versionCode = 9
+        versionName = "1.3.1"
         buildConfigField("String", "DEFAULT_SERVER", "\"${prop("print.defaultServer", "192.168.0.88:8631")}\"")
     }
 

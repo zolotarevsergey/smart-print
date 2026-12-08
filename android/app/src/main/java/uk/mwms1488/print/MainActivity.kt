@@ -145,8 +145,9 @@ class MainActivity : Activity() {
             }
         }
         return found.joinToString("\n", prefix = "\n\n") { t ->
+            val problem = UsbPrinter.problem(this, t)
             when {
-                !t.supported -> "⚠ USB: ${t.name} приймає лише IPP — по кабелю не друкує, під'єднайте його до мережі"
+                problem != null -> "✗ USB: $problem"
                 UsbPrinter.hasPermission(this, t.device) -> "✓ USB: ${t.name} — є в меню «Друк» як «${t.name} · USB»"
                 else -> "✓ USB: ${t.name} — при першому друці Android спитає дозвіл"
             }
@@ -154,7 +155,13 @@ class MainActivity : Activity() {
     }
 
     private fun check() {
-        val usb = usbLine()
+        io.execute {
+            val usb = usbLine() // читає паспорт принтера — не в головному потоці
+            runOnUiThread { if (!isDestroyed) checkWith(usb) }
+        }
+    }
+
+    private fun checkWith(usb: String) {
         if (LocalNetwork.needsRequest(this)) {
             status.text = "✗ Немає дозволу на локальну мережу — без нього телефон не бачить ПК.\nНатисніть «Перевірити зв'язок», щоб дозволити, або дайте дозвіл у налаштуваннях застосунку (Дозволи → Пристрої поблизу)." + usb
             return
@@ -173,7 +180,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 "✗ " + (e.message ?: e.javaClass.simpleName)
             }
-            runOnUiThread { if (!isDestroyed) status.text = text + usbLine() }
+            runOnUiThread { if (!isDestroyed) status.text = text + usb }
         }
     }
 

@@ -45,7 +45,7 @@ class SportikPrintService : PrintService() {
             // одразу показуємо принтер, стан уточнюємо запитом до ПК
             addPrinters(listOf(info(PrinterInfo.STATUS_IDLE, "Перевіряю зв'язок…")))
             refresh()
-            refreshUsb()
+            refreshUsbAsync()
             watchUsb()
         }
 
@@ -57,9 +57,9 @@ class SportikPrintService : PrintService() {
             // вибрали USB-принтер: якщо дозволу ще нема — Android питає саме зараз
             val target = UsbPrinter.find(this@SportikPrintService).firstOrNull { it.id == printerId.localId }
             if (target != null && target.supported && !UsbPrinter.hasPermission(this@SportikPrintService, target.device)) {
-                UsbPrinter.requestPermission(this@SportikPrintService, target.device) { if (alive && !isDestroyed) refreshUsb() }
+                UsbPrinter.requestPermission(this@SportikPrintService, target.device) { if (alive && !isDestroyed) refreshUsbAsync() }
             }
-            refreshUsb()
+            refreshUsbAsync()
         }
 
         override fun onStopPrinterDiscovery() = unwatchUsb()
@@ -76,7 +76,7 @@ class SportikPrintService : PrintService() {
             val r = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) {
                     // пристрій з'являється у списку трохи пізніше за саму подію
-                    main.postDelayed({ if (alive && !isDestroyed) refreshUsb() }, 500)
+                    main.postDelayed({ if (alive && !isDestroyed) refreshUsbAsync() }, 500)
                 }
             }
             val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED).apply { addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
@@ -88,6 +88,14 @@ class SportikPrintService : PrintService() {
         private fun unwatchUsb() {
             usbReceiver?.let { runCatching { unregisterReceiver(it) } }
             usbReceiver = null
+        }
+
+        /** Паспорт принтера читається з самого принтера — не в головному потоці. */
+        private fun refreshUsbAsync() {
+            io.execute {
+                UsbPrinter.find(this@SportikPrintService).forEach { UsbPrinter.commandSet(this@SportikPrintService, it) }
+                main.post { if (alive && !isDestroyed) refreshUsb() }
+            }
         }
 
         private fun refreshUsb() {
@@ -113,12 +121,14 @@ class SportikPrintService : PrintService() {
                 )
                 .setMinMargins(PrintAttributes.Margins(170, 170, 170, 170))
                 .build()
+            val problem = UsbPrinter.problem(this@SportikPrintService, t)
             val description = when {
                 !t.supported -> "USB: принтер приймає лише IPP — не підтримується"
+                problem != null -> "USB: не розуміє PDF — друкуйте через ПК"
                 granted -> "USB-кабель · готовий"
                 else -> "USB-кабель · виберіть і дозвольте доступ"
             }
-            return PrinterInfo.Builder(id, t.name + " · USB", if (t.supported) PrinterInfo.STATUS_IDLE else PrinterInfo.STATUS_UNAVAILABLE)
+            return PrinterInfo.Builder(id, t.name + " · USB", if (problem == null) PrinterInfo.STATUS_IDLE else PrinterInfo.STATUS_UNAVAILABLE)
                 .setDescription(description)
                 .setCapabilities(caps)
                 .build()

@@ -81,7 +81,7 @@ object PrintFlow {
             done()
         }
         // принтер, під'єднаний кабелем до телефона, — тоді вибір «USB чи через ПК»
-        val usb = UsbPrinter.find(activity).filter { it.supported }
+        val usb = UsbPrinter.find(activity).filter { UsbPrinter.problem(activity, it) == null }
         if (usb.isEmpty() && LocalNetwork.needsRequest(activity)) {
             networkHint(activity, onFinished)
             return

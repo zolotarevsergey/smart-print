@@ -122,6 +122,50 @@ object UsbPrinter {
             }
     }
 
+    private val commandSets = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Мови, які розуміє принтер, з його паспорта IEEE 1284 (поле CMD / COMMAND SET), великими літерами.
+     * null — ще нема дозволу на пристрій або принтер паспорта не віддав.
+     */
+    fun commandSet(ctx: Context, t: Target): String? {
+        commandSets[t.id]?.let { return it }
+        val iface = t.iface ?: return null
+        val usb = manager(ctx) ?: return null
+        if (!usb.hasPermission(t.device)) return null
+        val conn = runCatching { usb.openDevice(t.device) }.getOrNull() ?: return null
+        try {
+            conn.claimInterface(iface, true)
+            val buf = ByteArray(1024)
+            // GET_DEVICE_ID класу «принтер»: перші два байти — довжина рядка
+            val n = conn.controlTransfer(0xA1, 0, 0, (iface.id shl 8) or iface.alternateSetting, buf, buf.size, 3000)
+            if (n <= 2) return null
+            val id = String(buf, 2, n - 2, Charsets.ISO_8859_1)
+            val cmd = id.split(';').map { it.trim() }
+                .firstOrNull { it.startsWith("CMD:", true) || it.startsWith("COMMAND SET:", true) }
+                ?.substringAfter(':')?.trim()?.uppercase().orEmpty()
+            commandSets[t.id] = cmd
+            return cmd
+        } catch (_: Exception) {
+            return null
+        } finally {
+            runCatching { conn.releaseInterface(iface) }
+            conn.close()
+        }
+    }
+
+    /**
+     * Чому на цей принтер по кабелю не надрукувати; null — перешкод не видно.
+     * Застосунок шле PDF, тож принтер має сам його розуміти. Принтери «на драйвері» (Canon UFR II LT
+     * і CAPT, Samsung SPL, HP ZJS…) сторінку малює комп'ютер — телефон так не вміє.
+     */
+    fun problem(ctx: Context, t: Target): String? {
+        if (!t.supported) return "«${t.name}» приймає по USB лише IPP — такий друк застосунок не вміє. Під'єднайте принтер до мережі (Ethernet/Wi-Fi), тоді Android побачить його сам."
+        val cmd = commandSet(ctx, t) ?: return null
+        if (cmd.isEmpty() || listOf("PDF", "PJL", "PCL", "POSTSCRIPT", "PS").any { it in cmd.split(',', ' ').map(String::trim) || (it.length > 2 && it in cmd) }) return null
+        return "«${t.name}» не вміє друкувати напряму з телефона: він не розуміє PDF, сторінку для нього готує драйвер на комп'ютері (мова принтера: ${cmd.take(40)}). Друкуйте на нього через ПК — принтер «Canon MF3010 · Smart print»."
+    }
+
     fun hasPermission(ctx: Context, device: UsbDevice): Boolean = manager(ctx)?.hasPermission(device) == true
 
     /**
@@ -167,11 +211,9 @@ object UsbPrinter {
 
     /** Надсилає PDF у принтер. Блокує потік, доки принтер не забере весь документ. */
     fun send(ctx: Context, target: Target, pdf: InputStream, opts: Options) {
-        val iface = target.iface
-        val out = target.out
-        if (iface == null || out == null) {
-            throw PrintException("«${target.name}» приймає по USB лише IPP — такий друк застосунок не вміє. Під'єднайте принтер до мережі (Ethernet/Wi-Fi), тоді Android побачить його сам.")
-        }
+        problem(ctx, target)?.let { throw PrintException(it) }
+        val iface = target.iface ?: throw PrintException("USB-принтер не підтримується")
+        val out = target.out ?: throw PrintException("USB-принтер не підтримується")
         val usb = manager(ctx) ?: throw PrintException("На цьому телефоні немає USB-хоста (OTG)")
         if (!usb.hasPermission(target.device)) throw PrintException("Немає дозволу на USB-принтер. Від'єднайте й під'єднайте кабель і дозвольте доступ.")
         val conn = usb.openDevice(target.device)
